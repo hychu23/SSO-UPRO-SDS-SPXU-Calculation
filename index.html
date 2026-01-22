@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSO / UPRO / SDS / SPXU 對應期貨股數計算器 (持倉比率版)</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 700px; margin: 30px auto; padding: 20px; background: #f9f9f9; }
+        h1 { text-align: center; color: #333; }
+        .input-group { margin: 15px 0; }
+        label { display: block; margin-bottom: 6px; font-weight: bold; }
+        input { width: 100%; padding: 10px; font-size: 16px; box-sizing: border-box; }
+        button { padding: 12px 20px; background: #0066cc; color: white; border: none; font-size: 18px; cursor: pointer; width: 100%; margin-top: 15px; }
+        button:hover { background: #0055aa; }
+        #result { margin-top: 30px; padding: 20px; background: white; border: 1px solid #ddd; border-radius: 8px; }
+        .section { margin-bottom: 30px; }
+        .section h3 { margin-bottom: 12px; color: #444; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .highlight { font-size: 1.4em; font-weight: bold; color: #d32f2f; }
+        .subtext { font-size: 0.95em; color: #555; }
+        .note { font-size: 0.9em; color: #666; margin-top: 25px; line-height: 1.5; }
+    </style>
+</head>
+<body>
+
+<h1>SSO / UPRO / SDS / SPXU 對應期貨股數計算器 (持倉比率版)</h1>
+
+<div class="input-group">
+    <label for="sso">SSO 現價 (2x Long, USD)：</label>
+    <input type="number" id="sso" step="0.01" value="58.28" placeholder="例如 58.28">
+</div>
+
+<div class="input-group">
+    <label for="upro">UPRO 現價 (3x Long, USD)：</label>
+    <input type="number" id="upro" step="0.01" value="116.59" placeholder="例如 116.59">
+</div>
+
+<div class="input-group">
+    <label for="sds">SDS 現價 (2x Short, USD)：</label>
+    <input type="number" id="sds" step="0.01" value="68.92" placeholder="例如 68.92">
+</div>
+
+<div class="input-group">
+    <label for="spxu">SPXU 現價 (-3x Short, USD)：</label>
+    <input type="number" id="spxu" step="0.01" value="50.87" placeholder="例如 50.87">
+</div>
+
+<div class="input-group">
+    <label for="mes">微型期貨 MES 現價：</label>
+    <input type="number" id="mes" step="0.25" value="6930" placeholder="例如 6930.00">
+</div>
+
+<div class="input-group">
+    <label for="ratio">持倉比率 (%)：</label>
+    <input type="number" id="ratio" step="1" value="100" placeholder="例如 100 (全倉), 50 (半倉)">
+</div>
+
+<button onclick="calculate()">計 算</button>
+
+<div id="result" style="display:none;">
+    <div class="section">
+        <h3>對應 1 份 E-mini S&P 500 期貨 (ES，每點 $50)</h3>
+        <p>買入 SSO (2x) 股數（做多）： <span class="highlight" id="sso_es"></span> 股 <span class="subtext" id="sso_es_sub"></span></p>
+        <p>買入 UPRO (3x) 股數（做多）： <span class="highlight" id="upro_es"></span> 股 <span class="subtext" id="upro_es_sub"></span></p>
+        <p>買入 SDS (2x) 股數（做空方向）： <span class="highlight" id="sds_es"></span> 股 <span class="subtext" id="sds_es_sub"></span></p>
+        <p>買入 SPXU (-3x) 股數（做空方向）： <span class="highlight" id="spxu_es"></span> 股 <span class="subtext" id="spxu_es_sub"></span></p>
+    </div>
+
+    <div class="section">
+        <h3>對應 1 份 Micro E-mini S&P 500 期貨 (MES，每點 $5)</h3>
+        <p>買入 SSO (2x) 股數（做多）： <span class="highlight" id="sso_mes"></span> 股 <span class="subtext" id="sso_mes_sub"></span></p>
+        <p>買入 UPRO (3x) 股數（做多）： <span class="highlight" id="upro_mes"></span> 股 <span class="subtext" id="upro_mes_sub"></span></p>
+        <p>買入 SDS (2x) 股數（做空方向）： <span class="highlight" id="sds_mes"></span> 股 <span class="subtext" id="sds_mes_sub"></span></p>
+        <p>買入 SPXU (-3x) 股數（做空方向）： <span class="highlight" id="spxu_mes"></span> 股 <span class="subtext" id="spxu_mes_sub"></span></p>
+    </div>
+
+    <p class="note">
+        註：持倉比率適用於所有 ETF 計算（例如 50% = 減半股數）。<br>
+        計算假設 ETF 每日完美跟隨槓桿（2x/3x），實際有 tracking error、費用、volatility decay（尤其長持 3x 產品）。<br>
+        股數四捨五入至整數。做空方向（SDS/SPXU）買入即反向曝險；若想與期貨做多一致，可賣空 SDS/SPXU。<br>
+        用最新實時價格（Yahoo Finance / TradingView）輸入再計，風險自負！
+    </p>
+</div>
+
+<script>
+function calculate() {
+    const ssoPrice = parseFloat(document.getElementById('sso').value);
+    const uproPrice = parseFloat(document.getElementById('upro').value);
+    const sdsPrice = parseFloat(document.getElementById('sds').value);
+    const spxuPrice = parseFloat(document.getElementById('spxu').value);
+    const mesPrice = parseFloat(document.getElementById('mes').value);
+    let ratio = parseFloat(document.getElementById('ratio').value) / 100;
+
+    if (!ssoPrice || !uproPrice || !sdsPrice || !spxuPrice || !mesPrice || mesPrice <= 0 || isNaN(ratio) || ratio <= 0) {
+        alert("請輸入所有有效價格同持倉比率（>0）！");
+        return;
+    }
+
+    // 期貨每點價值
+    const esPointValue = 50;
+    const mesPointValue = 5;
+
+    // 每點指數變動百分比
+    const indexPercentPerPoint = 1 / mesPrice;
+
+    // 每股盈虧（每點期貨變動）
+    const ssoProfitPerPoint = ssoPrice * 2 * indexPercentPerPoint;
+    const uproProfitPerPoint = uproPrice * 3 * indexPercentPerPoint;
+    const sdsProfitPerPoint = sdsPrice * 2 * indexPercentPerPoint;
+    const spxuProfitPerPoint = spxuPrice * 3 * indexPercentPerPoint;
+
+    // 基礎股數（100%）
+    const ssoSharesES_base = Math.round(esPointValue / ssoProfitPerPoint);
+    const uproSharesES_base = Math.round(esPointValue / uproProfitPerPoint);
+    const sdsSharesES_base = Math.round(esPointValue / sdsProfitPerPoint);
+    const spxuSharesES_base = Math.round(esPointValue / spxuProfitPerPoint);
+
+    const ssoSharesMES_base = Math.round(mesPointValue / ssoProfitPerPoint);
+    const uproSharesMES_base = Math.round(mesPointValue / uproProfitPerPoint);
+    const sdsSharesMES_base = Math.round(mesPointValue / sdsProfitPerPoint);
+    const spxuSharesMES_base = Math.round(mesPointValue / spxuProfitPerPoint);
+
+    // 應用持倉比率
+    const ssoSharesES = Math.round(ssoSharesES_base * ratio);
+    const uproSharesES = Math.round(uproSharesES_base * ratio);
+    const sdsSharesES = Math.round(sdsSharesES_base * ratio);
+    const spxuSharesES = Math.round(spxuSharesES_base * ratio);
+
+    const ssoSharesMES = Math.round(ssoSharesMES_base * ratio);
+    const uproSharesMES = Math.round(uproSharesMES_base * ratio);
+    const sdsSharesMES = Math.round(sdsSharesMES_base * ratio);
+    const spxuSharesMES = Math.round(spxuSharesMES_base * ratio);
+
+    // 顯示主股數
+    document.getElementById('sso_es').textContent = ssoSharesES.toLocaleString();
+    document.getElementById('upro_es').textContent = uproSharesES.toLocaleString();
+    document.getElementById('sds_es').textContent = sdsSharesES.toLocaleString();
+    document.getElementById('spxu_es').textContent = spxuSharesES.toLocaleString();
+
+    document.getElementById('sso_mes').textContent = ssoSharesMES.toLocaleString();
+    document.getElementById('upro_mes').textContent = uproSharesMES.toLocaleString();
+    document.getElementById('sds_mes').textContent = sdsSharesMES.toLocaleString();
+    document.getElementById('spxu_mes').textContent = spxuSharesMES.toLocaleString();
+
+    // 顯示括號內 (基礎股數 @ XX%)
+    const ratioStr = ratio * 100;
+    document.getElementById('sso_es_sub').textContent = `(${ssoSharesES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+    document.getElementById('upro_es_sub').textContent = `(${uproSharesES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+    document.getElementById('sds_es_sub').textContent = `(${sdsSharesES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+    document.getElementById('spxu_es_sub').textContent = `(${spxuSharesES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+
+    document.getElementById('sso_mes_sub').textContent = `(${ssoSharesMES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+    document.getElementById('upro_mes_sub').textContent = `(${uproSharesMES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+    document.getElementById('sds_mes_sub').textContent = `(${sdsSharesMES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+    document.getElementById('spxu_mes_sub').textContent = `(${spxuSharesMES_base.toLocaleString()}股 @ ${ratioStr}%)`;
+
+    document.getElementById('result').style.display = 'block';
+}
+</script>
+
+</body>
+</html>
